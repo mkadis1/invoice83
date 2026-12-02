@@ -8277,17 +8277,9 @@ window.preracunajLikvidacijo = function(skupniZnesek) {
 
 window.osveziLogotip = async function() {
     try {
-        const res = await fetch('/api/nastavitve');
-        if (res.ok) {
-            const data = await res.json();
-            const logoContainer = document.getElementById('brand-logo-container');
-            if (logoContainer) {
-                if (data.logo_url) {
-                    logoContainer.innerHTML = `<img src="${data.logo_url}" alt="${data.kratko_ime || data.naziv || 'Logotip'}" style="max-width:100%; max-height:45px; object-fit:contain;">`;
-                } else {
-                    logoContainer.innerHTML = `<img id="brand-text" src="/static/logo-enterplan-light.png" alt="EnterPlan" style="max-width:100%; max-height:32px; object-fit:contain;">`;
-                }
-            }
+        const logoContainer = document.getElementById('brand-logo-container');
+        if (logoContainer) {
+            logoContainer.innerHTML = `<img id="brand-text" src="/static/logo-enterplan-light.png?v=2026120202" alt="EnterPlan" style="max-width:100%; max-height:32px; object-fit:contain;">`;
         }
     } catch(e) {
         console.error("Napaka pri osveževanju logotipa", e);

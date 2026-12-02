@@ -48,16 +48,6 @@ body {
     background-color: var(--hover-bg);
 }
 
-.brand:hover::after {
-    content: "📷";
-    position: absolute;
-    right: 12px;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 0.95rem;
-    opacity: 0.7;
-}
-
 .brand h1 {
     font-size: 1.2rem;
     color: var(--primary-blue);
