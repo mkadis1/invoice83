@@ -257,7 +257,10 @@ def run_scripts():
 
     print(">>> Ustvarjanje ZIP arhiva za testerje (pakiranje.ps1)...")
     try:
-        subprocess.run(['powershell', '-ExecutionPolicy', 'Bypass', '-File', 'pakiranje.ps1'], check=True)
+        pakiranje_path = os.path.join(BASE_DIR, 'NAMESTITEVNI PAKET', 'pakiranje.ps1')
+        if not os.path.exists(pakiranje_path):
+            pakiranje_path = 'pakiranje.ps1'
+        subprocess.run(['powershell', '-ExecutionPolicy', 'Bypass', '-File', pakiranje_path], check=True)
         print("[OK] ZIP arhiv ustvarjen.")
     except Exception as e:
         print(f"[ERR] Napaka pri ustvarjanju ZIP arhiva: {e}")
@@ -300,8 +303,14 @@ def deploy_rpi():
 
     print(f"\n--- Posodabljanje na Raspberry Pi ({RPI_USER}@{RPI_HOST})...")
     remote_cmds = (
+        f"mkdir -p /home/admin/rpi_live_backup && "
+        f"cp -a {RPI_DIR}/racunovodstvo.db /home/admin/rpi_live_backup/racunovodstvo.db && "
+        f"cp -a {RPI_DIR}/demo/demo.db /home/admin/rpi_live_backup/demo.db && "
         f"cd {RPI_DIR} && "
+        "git checkout -- racunovodstvo.db demo/demo.db && "
         "git pull && "
+        f"cp -a /home/admin/rpi_live_backup/racunovodstvo.db {RPI_DIR}/racunovodstvo.db && "
+        f"cp -a /home/admin/rpi_live_backup/demo.db {RPI_DIR}/demo/demo.db && "
         f"{RPI_DIR}/venv/bin/pip install -r requirements.txt && "
         "sudo systemctl restart racunovodstvo racunovodstvo-demo"
     )
