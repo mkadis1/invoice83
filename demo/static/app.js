@@ -1,11 +1,11 @@
 // --- SESSION INTERCEPTOR (Za izolacijo demo sej in analitiko) ---
 (function() {
     try {
-        let sid = localStorage.getItem('invoice83_session_id');
+        let sid = localStorage.getItem('enterplan_session_id') || localStorage.getItem('invoice83_session_id');
         if (!sid) {
             sid = 'sess_' + Math.random().toString(36).substring(2, 11) + '_' + Date.now().toString(36);
-            localStorage.setItem('invoice83_session_id', sid);
         }
+        localStorage.setItem('enterplan_session_id', sid);
         window._sessionId = sid;
 
         const originalFetch = window.fetch;
@@ -871,7 +871,7 @@ async function showModule(moduleName) {
         'crm_interakcije': 'Interakcije'
     };
     
-    const title = titleMap[moduleName] || 'Invoice83';
+    const title = titleMap[moduleName] || 'EnterPlan';
     if (typeof window.trackDemoEvent === 'function') {
         window.trackDemoEvent('zavihek', title);
     }
@@ -2129,7 +2129,13 @@ async function renderDokumenti(tip, naslov) {
                                   d.datum_zapadlosti && 
                                   d.datum_zapadlosti <= todayStr && 
                                   d.status !== 'plačano';
-                const rowClass = isOverdue ? 'class="row-overdue"' : '';
+                const warningDate = new Date(); warningDate.setDate(warningDate.getDate() + 3);
+                const warningStr = warningDate.toLocaleDateString('sv').substring(0, 10);
+                const isWarning = !isOverdue && (tip === 'izdani_racuni' || tip === 'prejeti_racuni') && 
+                                  d.datum_zapadlosti && 
+                                  d.datum_zapadlosti <= warningStr && 
+                                  d.status !== 'plačano';
+                const rowClass = isOverdue ? 'class="row-overdue"' : (isWarning ? 'class="row-warning"' : '');
                 html += `
                     <tr id="doc-row-${d.id}" data-id="${d.id}" ${rowClass}>
                         <td><input type="checkbox" class="row-checkbox" data-id="${d.id}" ${isChecked} onclick="window.toggleItemSelection(${d.id}, '${tip}')"></td>
@@ -2140,6 +2146,7 @@ async function renderDokumenti(tip, naslov) {
                             ${d.stevilka}
                             ${d.ima_prilogo ? '<span title="Dokument ima priponko" style="margin-left:5px; font-size:1.1em; cursor:help;">📎</span>' : ''}
                             ${d.zadnje_poslano ? '<span title="Dokument je bil poslan po e-pošti" style="margin-left:5px; font-size:1.1em; cursor:help;">✉</span>' : ''}
+                            ${d.zadnji_opomin ? '<span title="Poslan opomin: ' + d.zadnji_opomin + '" style="margin-left:5px; font-size:1.1em; cursor:help;">⚠</span>' : ''}
                         </td>
                         <td style="font-weight: 500;">${d.partner_naziv || 'Neznan'}</td>
                         <td>${formatDateJS(d.datum_zapadlosti)}</td>
@@ -2220,7 +2227,7 @@ window.osveziTecaj = async function() {
         return;
     }
     
-    let datumStr = document.getElementById('d_datum_placila')?.value || document.getElementById('d_datum_izdaje')?.value;
+    let datumStr = document.getElementById('d_datum_placila')?.value || document.getElementById('d_datum_placila_tecaj')?.value || document.getElementById('d_datum_izdaje')?.value;
     let datum = parseDateISO(datumStr);
     if (!datum) return;
 
@@ -2483,7 +2490,7 @@ async function showDodajDokument(tip, naslov, editData = null) {
                     </div>
                     <div class="form-group" style="flex: 1; min-width: 150px; margin-bottom:0;">
                         <label>Datum plačila (za tečaj)</label>
-                        <input type="text" id="d_datum_placila" value="${editData ? formatDateJS(editData.datum_placila) : ''}" placeholder="DD.MM.YYYY" onchange="window.osveziTecaj()" style="width:100%">
+                        <input type="text" id="d_datum_placila_tecaj" value="${editData ? formatDateJS(editData.datum_placila) : ''}" placeholder="DD.MM.YYYY" onchange="const dp = document.getElementById('d_datum_placila'); if (dp && dp.value !== this.value) { dp.value = this.value; if (dp._flatpickr) dp._flatpickr.setDate(this.value, false); } window.osveziTecaj();" style="width:100%">
                     </div>
                     <div class="form-group" id="d_znesek_eur_container" style="flex: 1; min-width: 120px; margin-bottom:0; display: ${editData?.valuta && editData.valuta !== 'EUR' ? 'block' : 'none'};">
                         <label>Znesek v EUR</label>
@@ -2564,7 +2571,7 @@ async function showDodajDokument(tip, naslov, editData = null) {
                         </div>
                         <div class="form-group" style="flex: 1; min-width: 120px;">
                             <label>Datum plačila</label>
-                            <input type="text" id="d_datum_placila" value="${editData ? formatDateJS(editData.datum_placila) : ''}" placeholder="DD.MM.YYYY">
+                            <input type="text" id="d_datum_placila" value="${editData ? formatDateJS(editData.datum_placila) : ''}" placeholder="DD.MM.YYYY" onchange="const dpt = document.getElementById('d_datum_placila_tecaj'); if (dpt && dpt.value !== this.value) { dpt.value = this.value; if (dpt._flatpickr) dpt._flatpickr.setDate(this.value, false); } window.osveziTecaj();">
                         </div>
                         <div class="form-group" style="flex: 1; min-width: 120px;">
                             <label>Način plačila</label>
@@ -2791,11 +2798,24 @@ async function showDodajDokument(tip, naslov, editData = null) {
         };
     }
     window.initDatePickers();
-    // Posebej za tečajna polja, da sprožimo osvežitev ob izbiri datuma
-    ['d_datum_placila', 'd_datum_izdaje'].forEach(id => {
+    // Posebej za tečajna polja, da sprožimo osvežitev ob izbiri datuma in sinhroniziramo polji za datum plačila
+    ['d_datum_placila', 'd_datum_placila_tecaj', 'd_datum_izdaje'].forEach(id => {
         const el = document.getElementById(id);
         if (el && el._flatpickr) {
             el._flatpickr.set('onChange', (selectedDates, dateStr) => {
+                if (id === 'd_datum_placila') {
+                    const other = document.getElementById('d_datum_placila_tecaj');
+                    if (other && other.value !== dateStr) {
+                        other.value = dateStr;
+                        if (other._flatpickr) other._flatpickr.setDate(dateStr, false);
+                    }
+                } else if (id === 'd_datum_placila_tecaj') {
+                    const other = document.getElementById('d_datum_placila');
+                    if (other && other.value !== dateStr) {
+                        other.value = dateStr;
+                        if (other._flatpickr) other._flatpickr.setDate(dateStr, false);
+                    }
+                }
                 setTimeout(() => window.osveziTecaj(), 10);
             });
         }
@@ -3457,7 +3477,7 @@ async function shraniDokument(e, tip, naslov, id = null) {
         datum_storitve_od: parseDateISO(document.getElementById('d_datum_storitve_od')?.value || ""),
         datum_storitve_do: parseDateISO(document.getElementById('d_datum_storitve_do')?.value || ""),
         status: document.getElementById('d_status').value,
-        datum_placila: parseDateISO(document.getElementById('d_datum_placila')?.value || ""),
+        datum_placila: parseDateISO(document.getElementById('d_datum_placila')?.value || document.getElementById('d_datum_placila_tecaj')?.value || ""),
         nacin_placila: document.getElementById('d_nacin_placila').value,
         sklic: document.getElementById('d_sklic')?.value.trim() || "",
         zakljucno_besedilo: zakljucna_besedila.join('\n\n'),
@@ -3487,8 +3507,7 @@ async function shraniDokument(e, tip, naslov, id = null) {
     if (res.ok) {
         const saved = await res.json();
         const savedId = saved.id;
-        // Osveži seznam v ozadju, nato pa znova odpri dokument v načinu urejanja
-        if (window.refreshCurrentModule) window.refreshCurrentModule();
+        // Najprej odpri dokument v načinu urejanja, nato osveži seznam (da ima ažurirane podatke)
         try {
             const detajlRes = await fetch(`/api/dokumenti/detajl/${savedId}`);
             if (detajlRes.ok) {
@@ -3500,6 +3519,8 @@ async function shraniDokument(e, tip, naslov, id = null) {
         } catch(e) {
             window.zapriGlavniPopup();
         }
+        // Osveži seznam po odprtju popupa — sedaj bo zagotovo prikazal sveže podatke iz baze
+        if (window.refreshCurrentModule) window.refreshCurrentModule();
     } else {
         const err = await res.json();
         alert("Napaka pri shranjevanju: " + (err.detail || res.statusText));
@@ -4423,7 +4444,7 @@ async function renderIzpiski() {
                 <h2 style="margin:0; color:var(--primary-blue);">Bančni izpiski</h2>
                 <div style="display: flex; gap: 15px; align-items: center;">
                     ${window.renderSortControls('izpiski', sortFields, 'renderIzpiski()')}
-                    <button class="btn btn-blue" onclick="window._pendingIzpisekFile = null; showDodajIzpisek()">+ Vnesti bančni izpisek</button>
+                    <button class="btn btn-blue" onclick="window._pendingIzpisekFile = null; showDodajIzpisek()">+ Vnesi bančni izpisek</button>
                     <button class="btn" style="background:#555; color: white;" onclick="document.getElementById('izpisek-upload').click()">Uvozi</button>
                     <input type="file" id="izpisek-upload" accept=".pdf,.xml,.zip" style="display:none" onchange="window.uvoziIzpisek(this)">
                 </div>
@@ -4559,12 +4580,28 @@ window.osveziLikvidacijskiGumb = function(box) {
         const isManual = parseInt(box.querySelector('.i-manualna')?.value || "0") === 1;
         likBtn.style.opacity = '1';
         
-        if (stPovezav > 0 || isManual) {
+        const isMesana = stPovezav > 0 && isManual; // mešana: dokumenti + ročno
+        const isSamoRocna = stPovezav === 0 && isManual; // samo ročno
+        const isLikvidirana = stPovezav > 0 && !isManual; // samo prek dokumentov
+
+        if (isMesana) {
+            likBtn.style.background = '#fff9db';
+            likBtn.style.color = '#7d5a00';
+            likBtn.style.borderColor = '#fab005';
+            likBtn.innerHTML = `${ICONS.edit} <span>Mešana likvidacija</span>`;
+            likBtn.title = `Mešana likvidacija: ${stPovezav} dokument(i) + ročni del`;
+        } else if (isSamoRocna) {
             likBtn.style.background = '#ebfbee';
             likBtn.style.color = '#2b8a3e';
             likBtn.style.borderColor = '#b2f2bb';
-            likBtn.innerHTML = `${ICONS.edit} <span>${isManual ? 'Ročna likvidacija' : 'Uredi likvidacijo'}</span>`;
-            likBtn.title = isManual ? "Postavka je ročno likvidirana" : `Ta postavka je že likvidirana (št. povezav: ${stPovezav})`;
+            likBtn.innerHTML = `${ICONS.edit} <span>Ročna likvidacija</span>`;
+            likBtn.title = "Postavka je ročno likvidirana";
+        } else if (isLikvidirana) {
+            likBtn.style.background = '#ebfbee';
+            likBtn.style.color = '#2b8a3e';
+            likBtn.style.borderColor = '#b2f2bb';
+            likBtn.innerHTML = `${ICONS.edit} <span>Uredi likvidacijo</span>`;
+            likBtn.title = `Ta postavka je že likvidirana (št. povezav: ${stPovezav})`;
         } else {
             likBtn.style.background = '#e7f5ff';
             likBtn.style.color = '#1971c2';
@@ -4576,7 +4613,8 @@ window.osveziLikvidacijskiGumb = function(box) {
         likBtn.onclick = () => {
             const znesekStr = box.querySelector('.i-znesek').value.replace(',', '.');
             const namen = box.querySelector('.i-namen').value;
-            window.odpriLikvidacijo(parseInt(itemId), parseInt(partnerId), parseFloat(znesekStr), namen, isManual, box);
+            const tipPrometa = box.querySelector('.i-tip').value; // 'dobro' = PRILIV, 'breme' = ODLIV
+            window.odpriLikvidacijo(parseInt(itemId), parseInt(partnerId), parseFloat(znesekStr), namen, isManual, box, tipPrometa);
         };
     } else {
         likBtn.style.opacity = '0.3';
@@ -4587,6 +4625,7 @@ window.osveziLikvidacijskiGumb = function(box) {
         likBtn.onclick = null;
     }
 };
+
 
 window.kalkIzpisek = function() {
     let promet = 0;
@@ -6923,19 +6962,33 @@ function parseNumberJS(str) {
 window.initDatePickers = function() {
     document.querySelectorAll("input[placeholder='DD.MM.YYYY'], input[placeholder='DD.MM.YYYY HH:MM']").forEach(el => {
         el.setAttribute("autocomplete", "off");
+        // Uniči obstoječo flatpickr instanco pred reinicializacijo, pri tem pa ohrani trenutno vneseno vrednost
+        if (el._flatpickr) {
+            const currentVal = el.value;
+            el._flatpickr.destroy();
+            el.value = currentVal;
+        }
     });
     if (typeof flatpickr !== 'undefined') {
-        flatpickr("input[placeholder='DD.MM.YYYY']", {
-            dateFormat: "d.m.Y",
-            locale: "sl",
-            allowInput: true
+        document.querySelectorAll("input[placeholder='DD.MM.YYYY']").forEach(el => {
+            var existingVal = el.value;
+            flatpickr(el, {
+                dateFormat: "d.m.Y",
+                locale: "sl",
+                allowInput: true,
+                defaultDate: existingVal || null
+            });
         });
-        flatpickr("input[placeholder='DD.MM.YYYY HH:MM']", {
-            enableTime: true,
-            time_24hr: true,
-            dateFormat: "d.m.Y H:i",
-            locale: "sl",
-            allowInput: true
+        document.querySelectorAll("input[placeholder='DD.MM.YYYY HH:MM']").forEach(el => {
+            var existingVal = el.value;
+            flatpickr(el, {
+                enableTime: true,
+                time_24hr: true,
+                dateFormat: "d.m.Y H:i",
+                locale: "sl",
+                allowInput: true,
+                defaultDate: existingVal || null
+            });
         });
     }
 };
@@ -7847,7 +7900,7 @@ window.brisiPlaco = async function(id) {
 };
 
 // --- LIKVIDACIJA (Povezovanje plačil) ---
-window.odpriLikvidacijo = async function(postavkaId, partnerId, skupniZnesek, namen, isManualInitial = false, sourceBox = null) {
+window.odpriLikvidacijo = async function(postavkaId, partnerId, skupniZnesek, namen, isManualInitial = false, sourceBox = null, tipPrometa = null) {
     // Ustvari modalno okno
     const modalId = 'likvidacija-modal-overlay';
     let modal = document.getElementById(modalId);
@@ -7905,12 +7958,17 @@ window.odpriLikvidacijo = async function(postavkaId, partnerId, skupniZnesek, na
     `;
 
     try {
-        // 1. Pridobimo že obstojeće povezave
+        // 1. Pridobimo že obstojeće povezave (zdaj vrne {povezave, rocni_znesek, rocni_opis})
         const povRes = await fetch(`/api/likvidacija/povezave/${postavkaId}`);
-        const obstojecePov = await povRes.json();
+        const povData = await povRes.json();
+        const obstojecePov = povData.povezave || [];
+        let obstojeciRocniZnesek = povData.rocni_znesek || 0.0;
+        let obstojeciRocniOpis = povData.rocni_opis || '';
         
-        // 2. Pridobimo vse odprte postavke za partnerja
-        const res = await fetch(`/api/likvidacija/odprte_postavke/${partnerId}`);
+
+        // 2. Pridobimo vse odprte postavke za partnerja (filtrirano po tipu prometa)
+        const tipParam = tipPrometa ? `?tip_prometa=${encodeURIComponent(tipPrometa)}` : '';
+        const res = await fetch(`/api/likvidacija/odprte_postavke/${partnerId}${tipParam}`);
         const odprte = await res.json();
         
         // Združimo sezname
@@ -7937,19 +7995,30 @@ window.odpriLikvidacijo = async function(postavkaId, partnerId, skupniZnesek, na
 
         vsiPrikazani.sort((a,b) => a.datum_izdaje.localeCompare(b.datum_izdaje));
 
-        // 3. FIFO avtomatika (če še nimamo shranjenih povezav)
+        // 3. Avtomatika (če še nimamo shranjenih povezav)
         if (obstojecePov.length === 0) {
-            const statementDateStr = document.getElementById('i_datum')?.value;
-            if (statementDateStr) {
-                const statementDate = parseDateISO(statementDateStr);
-                let remaining = skupniZnesek;
-                vsiPrikazani.forEach(d => {
-                    if (remaining > 0) {
-                        const amount = Math.min(d.preostanek, remaining);
-                        d.ze_povezano_to = amount;
-                        remaining -= amount;
-                    }
-                });
+            // KORAK 1: Točno ujemanje – iščemo račun, kjer odprto == skupniZnesek
+            const tocnoUjemanje = vsiPrikazani.find(d =>
+                Math.abs(d.preostanek - skupniZnesek) < 0.01
+            );
+
+            if (tocnoUjemanje) {
+                // Predizpolnimo samo ta račun, ostali ostanejo 0
+                tocnoUjemanje.ze_povezano_to = skupniZnesek;
+            } else {
+                // KORAK 2: FIFO porazdelitev (od najstarejšega)
+                const statementDateStr = document.getElementById('i_datum')?.value;
+                if (statementDateStr) {
+                    const statementDate = parseDateISO(statementDateStr);
+                    let remaining = skupniZnesek;
+                    vsiPrikazani.forEach(d => {
+                        if (remaining > 0) {
+                            const amount = Math.min(d.preostanek, remaining);
+                            d.ze_povezano_to = amount;
+                            remaining -= amount;
+                        }
+                    });
+                }
             }
         }
 
@@ -8006,6 +8075,20 @@ window.odpriLikvidacijo = async function(postavkaId, partnerId, skupniZnesek, na
                 `;
             });
             html += '</tbody></table>';
+            // Sekcija za ročni del preostanka
+            html += `
+                <div id="likv-rocni-sekcija" style="margin-top:14px; padding:12px 14px; background:#fff9db; border:1px solid #fab005; border-radius:6px;">
+                    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                        <span style="font-size:0.9em; color:#7d5a00; white-space:nowrap;">✏️ <strong>Ročni del preostanka</strong> (vračilo, provizija ...):</span>
+                        <input type="text" id="likv-rocni-znesek" placeholder="0,00" value="${formatNumberJS(obstojeciRocniZnesek || 0)}"
+                               style="width:110px; padding:5px 8px; border:1px solid #fab005; border-radius:4px; text-align:right; font-weight:bold;"
+                               oninput="window.preracunajLikvidacijo(${skupniZnesek})">
+                        <input type="text" id="likv-rocni-opis" placeholder="Opis (npr. vračilo, provizija...)" value="${obstojeciRocniOpis || ''}"
+                               style="flex:1; min-width:160px; padding:5px 8px; border:1px solid #fab005; border-radius:4px;">
+                    </div>
+                    <div style="font-size:0.78em; color:#856404; margin-top:5px;">Znesek, ki ni neposredno vezan na dokument – bo shranjen skupaj z likvidacijo.</div>
+                </div>
+            `;
             vsebina.innerHTML = html;
             window.preracunajLikvidacijo(skupniZnesek);
         };
@@ -8021,10 +8104,10 @@ window.odpriLikvidacijo = async function(postavkaId, partnerId, skupniZnesek, na
             
             let searchResults = [];
             if (query) {
-                const searchRes = await fetch(`/api/likvidacija/iskanje_racunov?q=${encodeURIComponent(query)}`);
+                const searchRes = await fetch(`/api/likvidacija/iskanje_racunov?q=${encodeURIComponent(query)}${tipPrometa ? '&tip_prometa=' + encodeURIComponent(tipPrometa) : ''}`);
                 searchResults = await searchRes.json();
             } else {
-                const res = await fetch(`/api/likvidacija/odprte_postavke/${partnerId}`);
+                const res = await fetch(`/api/likvidacija/odprte_postavke/${partnerId}${tipParam}`);
                 searchResults = await res.json();
             }
             
@@ -8085,12 +8168,26 @@ window.odpriLikvidacijo = async function(postavkaId, partnerId, skupniZnesek, na
                 }
             });
 
+            const rocniZnesekVnos = document.getElementById('likv-rocni-znesek');
+            const rocniOpisVnos = document.getElementById('likv-rocni-opis');
+            const rocniZnesek = rocniZnesekVnos ? (parseNumberJS(rocniZnesekVnos.value) || 0) : 0;
+            const rocniOpis = rocniOpisVnos ? rocniOpisVnos.value.trim() : '';
+
+            // Validacija: skupaj ne sme preseči zneska postavke
+            const skupajVnos = povezi.reduce((s, p) => s + p.znesek, 0) + rocniZnesek;
+            if (skupajVnos > skupniZnesek + 0.01) {
+                alert(`Skupna vsota (${formatMoneyJS(skupajVnos)}) presega znesek plačila (${formatMoneyJS(skupniZnesek)}). Prosim preverite vnose.`);
+                return;
+            }
+
             const res = await fetch('/api/likvidacija/povezi', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({
                     izpisek_postavka_id: postavkaId,
-                    povezave: povezi
+                    povezave: povezi,
+                    rocni_znesek: rocniZnesek,
+                    rocni_opis: rocniOpis
                 })
             });
 
@@ -8167,6 +8264,9 @@ window.preracunajLikvidacijo = function(skupniZnesek) {
     document.querySelectorAll('.likv-input').forEach(inp => {
         porabljeno += parseNumberJS(inp.value);
     });
+    // Upoštevamo tudi ročni del preostanka
+    const rocniVnos = document.getElementById('likv-rocni-znesek');
+    if (rocniVnos) porabljeno += parseNumberJS(rocniVnos.value) || 0;
     const preostanek = skupniZnesek - porabljeno;
     const el = document.getElementById('likv-preostanek');
     el.textContent = formatMoneyJS(preostanek);
@@ -8185,7 +8285,7 @@ window.osveziLogotip = async function() {
                 if (data.logo_url) {
                     logoContainer.innerHTML = `<img src="${data.logo_url}" alt="${data.kratko_ime || data.naziv || 'Logotip'}" style="max-width:100%; max-height:45px; object-fit:contain;">`;
                 } else {
-                    logoContainer.innerHTML = `<h1 id="brand-text">Invoice83</h1>`;
+                    logoContainer.innerHTML = `<img id="brand-text" src="/static/logo-enterplan-light.png" alt="EnterPlan" style="max-width:100%; max-height:32px; object-fit:contain;">`;
                 }
             }
         }
@@ -8509,12 +8609,12 @@ async function renderHelp() {
     const helpTopics = [
         {
             id: 'splosno',
-            title: 'O programu Invoice83',
+            title: 'O programu EnterPlan',
             icon: '🏢',
-            content: 'Invoice83 je celovita rešitev za vodenje računovodstva za manjša podjetja in s.p.',
+            content: 'EnterPlan je celovita ERP rešitev za vodenje poslovanja in računovodstva za podjetja in s.p.',
             details: `
                 <h4>Pregled aplikacije</h4>
-                <p>Invoice83 je zasnovan tako, da vam prihrani čas pri vsakodnevnih opravilih. Glavne prednosti so:</p>
+                <p>EnterPlan je zasnovan tako, da vam prihrani čas pri vsakodnevnih opravilih. Glavne prednosti so:</p>
                 <ul>
                     <li><strong>Preglednost:</strong> Vse na enem mestu - od računov do glavne knjige.</li>
                     <li><strong>Avtomatizacija:</strong> Pametni uvoz dokumentov, OCR in samodejno številčenje.</li>
@@ -8554,7 +8654,7 @@ async function renderHelp() {
                     <img src="/brain/9cbc2d23-060b-4ae5-83e1-2513837211eb/help_ocr_import_1776944528721.png" style="max-width:100%; border-radius:8px; box-shadow:0 4px 10px rgba(0,0,0,0.1);">
                 </div>
                 <h4>Množičen uvoz in OCR</h4>
-                <p>Program Invoice83 podpira napredno tehnologijo OCR za branje podatkov s slik.</p>
+                <p>Program EnterPlan podpira napredno tehnologijo OCR za branje podatkov s slik.</p>
                 <ul>
                     <li><strong>XML uvoz:</strong> Najhitrejši način za e-SLOG račune s samodejnim prepoznavanjem postavk.</li>
                     <li><strong>OCR prepoznavanje:</strong> Naložite sliko računa (PNG/JPG), program pa bo samodejno prepoznal datum, znesek in številko.</li>
@@ -8620,7 +8720,7 @@ async function renderHelp() {
             content: 'Sledenje zalogam artiklov, avtomatsko knjiženje prejemov in prodaje.',
             details: `
                 <h4>Realnočasovno vodenje zalog</h4>
-                <p>Program Invoice83 omogoča popolno sledljivost vašega blaga brez odvečnega dela.</p>
+                <p>Program EnterPlan omogoča popolno sledljivost vašega blaga brez odvečnega dela.</p>
                 <ul>
                     <li><strong>Avtomatski premiki:</strong> Zaloga se posodobi takoj, ko <strong>shranite</strong> dokument (račun ali prejeti račun).</li>
                     <li><strong>Prejeti računi (Prejem):</strong> Ko shranite prejeti račun, program samodejno poveča zalogo artiklov, ki so na dokumentu.</li>
@@ -8658,7 +8758,7 @@ async function renderHelp() {
             content: 'Vodenje prodajnih priložnosti, interakcij in opravil za vaše partnerje.',
             details: `
                 <h4>CRM Modul (Customer Relationship Management)</h4>
-                <p>Invoice83 zdaj vključuje celovito orodje za upravljanje odnosov s strankami:</p>
+                <p>EnterPlan zdaj vključuje celovito orodje za upravljanje odnosov s strankami:</p>
                 <ul>
                     <li><strong>Prodajni kanal (Kanban):</strong> Pregledno sledenje priložnostim od prvega stika do sklenjenega posla.</li>
                     <li><strong>Interakcije:</strong> Beleženje vseh klicev, e-poštnih sporočil in sestankov neposredno pri partnerju.</li>
@@ -8675,7 +8775,7 @@ async function renderHelp() {
             content: 'Samodejno in ročno knjiženje temeljnic, bruto bilanca in finančna poročila.',
             details: `
                 <h4>Računovodsko vodenje financ</h4>
-                <p>Invoice83 ni le program za račune, ampak celovit računovodski sistem:</p>
+                <p>EnterPlan ni le program za račune, ampak celovit ERP in računovodski sistem:</p>
                 <ul>
                     <li><strong>Temeljnice:</strong> Sistem samodejno knjiži prejete in izdane račune ter plače. Omogoča tudi vnos ročnih temeljnic.</li>
                     <li><strong>Bruto bilanca:</strong> Takojšen vpogled v stanje kontov in poslovanje podjetja.</li>
@@ -8822,8 +8922,18 @@ async function renderZgodovina() {
             <div id="zgodovina-marker" style="background:#fff; border:1px solid #eee; border-radius:10px; padding:20px; box-shadow: 0 2px 10px rgba(0,0,0,0.02);">
                     <div style="margin-bottom:25px;">
                         <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
-                            <span style="background:var(--primary-blue); color:white; padding:4px 10px; border-radius:20px; font-size:0.85rem; font-weight:bold;">23. 09. 2026</span>
+                            <span style="background:var(--primary-blue); color:white; padding:4px 10px; border-radius:20px; font-size:0.85rem; font-weight:bold;">02. 12. 2026</span>
                             <span style="color:#666; font-size:0.9rem;">Zadnja posodobitev</span>
+                        </div>
+                        <ul style="margin-top:5px; padding-left:20px;">
+                            <li><strong>Prenova znamke (EnterPlan):</strong> Aplikacija Invoice83 se z razširitvijo v celovit ERP sistem preimenuje v EnterPlan (Enterprise Resource Planning) z novim uradnim logotipom v slogu skupine 83.si.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom:25px; padding-top:15px; border-top:1px dashed #eee;">
+                        <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
+                            <span style="background:#f1f3f5; color:#495057; padding:4px 10px; border-radius:20px; font-size:0.85rem; font-weight:bold;">23. 09. 2026</span>
+                            
                         </div>
                         <ul style="margin-top:5px; padding-left:20px;">
                             <li><strong>Demo analitika:</strong> Vzpostavitev celovitega sistema za sledenje uporabe demo različice — evidentiranje sej, akcij in modulov, ki jih obiščejo demo uporabniki, s preglednim upravljavskim vmesnikom.</li>
@@ -9964,7 +10074,7 @@ window.serializeCurrentFormState = function() {
             datum_storitve_od: parseDateISO(document.getElementById('d_datum_storitve_od')?.value || ""),
             datum_storitve_do: parseDateISO(document.getElementById('d_datum_storitve_do')?.value || ""),
             status: document.getElementById('d_status')?.value || "neplačano",
-            datum_placila: parseDateISO(document.getElementById('d_datum_placila')?.value || ""),
+            datum_placila: parseDateISO(document.getElementById('d_datum_placila')?.value || document.getElementById('d_datum_placila_tecaj')?.value || ""),
             nacin_placila: document.getElementById('d_nacin_placila')?.value || "",
             sklic: document.getElementById('d_sklic')?.value || "",
             noga_dokumenta: document.getElementById('d_noga')?.value || "",
@@ -10098,8 +10208,17 @@ window.izberiKompenzacijaDok = async function(id) {
         if (res.ok) {
             const doc = await res.json();
             const datumInp = document.getElementById('d_datum_placila');
-            if (datumInp && doc.datum_izdaje) {
-                datumInp.value = formatDateJS(doc.datum_izdaje);
+            const datumTecajInp = document.getElementById('d_datum_placila_tecaj');
+            if (doc.datum_izdaje) {
+                const formatted = formatDateJS(doc.datum_izdaje);
+                if (datumInp) {
+                    datumInp.value = formatted;
+                    if (datumInp._flatpickr) datumInp._flatpickr.setDate(formatted, false);
+                }
+                if (datumTecajInp) {
+                    datumTecajInp.value = formatted;
+                    if (datumTecajInp._flatpickr) datumTecajInp._flatpickr.setDate(formatted, false);
+                }
             }
         }
     } catch (e) {

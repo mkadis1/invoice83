@@ -1,12 +1,12 @@
 @echo off
-title Invoice83 - Namestitev
+title EnterPlan - Namestitev
 
 :: Spremenimo delovni imenik na mapo, kjer je ta .bat datoteka
 cd /d "%~dp0"
 
 echo.
 echo  ============================================
-echo   Invoice83 - Namestitev za testiranje
+echo   EnterPlan - Namestitev za testiranje
 echo  ============================================
 echo.
 
@@ -108,7 +108,7 @@ echo [5/5] Ustvarjam datoteko ZAGON.bat...
 (
     echo @echo off
     echo cd /d "%%~dp0"
-    echo echo Zaganjam Invoice83...
+    echo echo Zaganjam EnterPlan...
     echo start http://127.0.0.1:8000
     echo venv\Scripts\python.exe main.py
     echo pause

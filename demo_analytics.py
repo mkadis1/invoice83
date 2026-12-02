@@ -235,7 +235,7 @@ def render_dashboard_html(data):
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Invoice83 Demo Analitika</title>
+    <title>EnterPlan Demo Analitika</title>
     <style>
         body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background:#f8f9fa; margin:0; padding:25px; color:#212529; }}
         .container {{ max-width: 1200px; margin: 0 auto; }}
@@ -260,7 +260,7 @@ def render_dashboard_html(data):
     <div class="container">
         <div class="header">
             <div>
-                <h1>📊 Invoice83 Demo Analitika</h1>
+                <h1>📊 EnterPlan Demo Analitika</h1>
                 <p style="margin:5px 0 0 0; color:#868e96;">Spremljanje obiska in aktivnosti na javni demo verziji</p>
             </div>
             <a href="javascript:location.reload()" class="refresh-btn">🔄 Osveži podatke</a>

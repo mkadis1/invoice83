@@ -1,5 +1,5 @@
 [Unit]
-Description=Invoice83 Racunovodstvo Server
+Description=EnterPlan ERP Server
 After=network.target
 
 [Service]

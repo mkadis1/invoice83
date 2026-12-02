@@ -8,9 +8,9 @@ def osm_geocode(q: str):
     import time
     # Prevent exceeding 1 req/sec limit on backend
     time.sleep(1.1)
-    headers = {"User-Agent": "Invoice83-App/1.0 (info@invoice83.com)"}
+    headers = {"User-Agent": "EnterPlan-App/1.0 (sim@83.si)"}
     try:
-        url = f"https://nominatim.openstreetmap.org/search?format=json&q={q}&limit=1&email=info@invoice83.com"
+        url = f"https://nominatim.openstreetmap.org/search?format=json&q={q}&limit=1&email=sim@83.si"
         r = requests.get(url, headers=headers, timeout=10)
         if r.status_code == 200:
             return r.json()

@@ -5,6 +5,10 @@ import re
 # 1. Copy files
 shutil.copy2('static/app.js', 'demo/static/app.js')
 shutil.copy2('static/index.html', 'demo/static/index.html')
+for img_file in ['logo-enterplan-light.png', 'logo-enterplan-dark.png', 'favicon.png']:
+    src_img = os.path.join('static', img_file)
+    if os.path.exists(src_img):
+        shutil.copy2(src_img, os.path.join('demo', 'static', img_file))
 try:
     shutil.copy2('static/styles.css', 'demo/static/styles.css')
 except:

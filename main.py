@@ -55,7 +55,7 @@ import smtplib
 import threading
 import time
 
-app = FastAPI(title="Invoice83 API")
+app = FastAPI(title="EnterPlan API")
 
 # --- HTTP BASIC AUTH (samo v strežniškem načinu SERVER_MODE=1) ---
 _AUTH_ENABLED = os.environ.get("SERVER_MODE") == "1"
@@ -82,7 +82,7 @@ if _AUTH_ENABLED and _AUTH_USER and _AUTH_PASS:
         return _Response(
             content="Dostop zavrnjen. Vnesite uporabniško ime in geslo.",
             status_code=401,
-            headers={"WWW-Authenticate": 'Basic realm="Invoice83"'},
+            headers={"WWW-Authenticate": 'Basic realm="EnterPlan"'},
         )
 
 def get_now_slo():
@@ -298,6 +298,8 @@ class PlaciloPovezava(BaseModel):
 class LikvidacijaRequest(BaseModel):
     izpisek_postavka_id: int
     povezave: List[PlaciloPovezava]
+    rocni_znesek: float = 0.0  # Ročni del preostanka (npr. vračilo, ki ga ni treba vezati na dokument)
+    rocni_opis: str = ""       # Opis ročnega dela (npr. "vračilo", "bančna provizija")
 
 class ManualnaLikvidacijaRequest(BaseModel):
     izpisek_postavka_id: int
@@ -953,20 +955,31 @@ def get_sum_delna_placila(delna_placila_str):
     return 0.0
 
 @app.get("/api/likvidacija/odprte_postavke/{partner_id}")
-def get_odprte_postavke(partner_id: int):
+def get_odprte_postavke(partner_id: int, tip_prometa: str = None):
     conn = database.get_db()
     cursor = conn.cursor()
-    # Poiščemo vse račune (izdane in prejete), ki niso popolnoma plačani
-    # Računamo preostanek: znesek_skupaj - vsota vseh povezav v placila_povezave
-    cursor.execute("""
+
+    # Določimo veljavne tipe glede na smer prometa:
+    # PRILIV (dobro)  → plačilo od kupca → iščemo izdane račune in dobropise
+    # ODLIV  (breme)  → plačilo dobavitelju → iščemo prejete račune in prejete dobropise
+    if tip_prometa == 'dobro':
+        tipi = ('izdani_racuni', 'dobropisi')
+    elif tip_prometa == 'breme':
+        tipi = ('prejeti_racuni', 'prejeti_dobropisi')
+    else:
+        tipi = ('izdani_racuni', 'prejeti_racuni', 'dobropisi', 'prejeti_dobropisi')
+
+    placeholders = ','.join('?' * len(tipi))
+    # Poiščemo račune, ki niso popolnoma plačani
+    cursor.execute(f"""
         SELECT d.id, d.tip, d.stevilka, d.datum_izdaje, d.datum_zapadlosti, d.znesek_skupaj, d.status, d.delna_placila, d.delno_placano_znesek,
                p.naziv as partner_naziv,
                IFNULL((SELECT SUM(znesek) FROM placila_povezave WHERE dokument_id = d.id), 0) as placano_znesek
          FROM dokumenti d
         LEFT JOIN partnerji p ON d.partner_id = p.id
-        WHERE d.partner_id = ? AND d.tip IN ('izdani_racuni', 'prejeti_racuni', 'dobropisi', 'prejeti_dobropisi')
+        WHERE d.partner_id = ? AND d.tip IN ({placeholders})
         ORDER BY d.datum_zapadlosti ASC
-    """, (partner_id,))
+    """, (partner_id, *tipi))
     rows = cursor.fetchall()
     conn.close()
     
@@ -981,19 +994,28 @@ def get_odprte_postavke(partner_id: int):
     return result
 
 @app.get("/api/likvidacija/iskanje_racunov")
-def iskanje_racunov(q: str):
+def iskanje_racunov(q: str, tip_prometa: str = None):
     conn = database.get_db()
     cursor = conn.cursor()
-    cursor.execute("""
+
+    if tip_prometa == 'dobro':
+        tipi = ('izdani_racuni', 'dobropisi')
+    elif tip_prometa == 'breme':
+        tipi = ('prejeti_racuni', 'prejeti_dobropisi')
+    else:
+        tipi = ('izdani_racuni', 'prejeti_racuni', 'dobropisi', 'prejeti_dobropisi')
+
+    placeholders = ','.join('?' * len(tipi))
+    cursor.execute(f"""
         SELECT d.id, d.tip, d.stevilka, d.datum_izdaje, d.datum_zapadlosti, d.znesek_skupaj, d.status, d.delna_placila, d.delno_placano_znesek,
                p.naziv as partner_naziv,
                IFNULL((SELECT SUM(znesek) FROM placila_povezave WHERE dokument_id = d.id), 0) as placano_znesek
         FROM dokumenti d
         LEFT JOIN partnerji p ON d.partner_id = p.id
         WHERE (d.stevilka LIKE ? OR p.naziv LIKE ?)
-          AND d.tip IN ('izdani_racuni', 'prejeti_racuni', 'dobropisi', 'prejeti_dobropisi')
+          AND d.tip IN ({placeholders})
         ORDER BY d.datum_zapadlosti ASC
-    """, (f"%{q}%", f"%{q}%"))
+    """, (f"%{q}%", f"%{q}%", *tipi))
     rows = cursor.fetchall()
     conn.close()
     
@@ -1019,8 +1041,18 @@ def get_povezave_postavke(izpisek_postavka_id: int):
         WHERE pp.izpisek_postavka_id = ?
     """, (izpisek_postavka_id,))
     rows = cursor.fetchall()
+    # Vrnemo tudi ročni znesek in opis iz postavke
+    cursor.execute(
+        "SELECT rocni_znesek, rocni_opis FROM izpiski_postavke WHERE id = ?",
+        (izpisek_postavka_id,)
+    )
+    ip_row = cursor.fetchone()
     conn.close()
-    return [dict(r) for r in rows]
+    result = [dict(r) for r in rows]
+    rocni_znesek = (ip_row['rocni_znesek'] or 0.0) if ip_row else 0.0
+    rocni_opis = (ip_row['rocni_opis'] or '') if ip_row else ''
+    return {"povezave": result, "rocni_znesek": rocni_znesek, "rocni_opis": rocni_opis}
+
 
 def extract_sklic_from_namen(namen: str) -> str:
     if not namen:
@@ -1052,9 +1084,15 @@ def povezi_placilo(req: LikvidacijaRequest):
         
         cursor.execute("DELETE FROM placila_povezave WHERE izpisek_postavka_id = ?", (req.izpisek_postavka_id,))
         
-        # 2. Ob povezavi z računom samodejno umaknemo oznako ročne likvidacije
-        cursor.execute("UPDATE izpiski_postavke SET manualna_likvidacija = 0 WHERE id = ?", (req.izpisek_postavka_id,))
+        # 2. Shranimo rocni_znesek; ce je > 0, ohranimo manualna_likvidacija=1 (mesana likvidacija)
+        rocni_znesek = round(req.rocni_znesek or 0.0, 2)
+        manualna = 1 if rocni_znesek > 0.001 else 0
+        cursor.execute(
+            "UPDATE izpiski_postavke SET manualna_likvidacija = ?, rocni_znesek = ?, rocni_opis = ? WHERE id = ?",
+            (manualna, rocni_znesek, req.rocni_opis or '', req.izpisek_postavka_id)
+        )
         
+
         # 3. Vstavimo nove povezave
         new_doc_ids = []
         for p in req.povezave:
@@ -3936,7 +3974,8 @@ def get_dokumenti(tip: str):
     cursor.execute("""
         SELECT d.*, p.naziv as partner_naziv,
         (SELECT EXISTS(SELECT 1 FROM priloge WHERE parent_type = 'dokumenti' AND parent_id = d.id)) as ima_prilogo,
-        (SELECT MAX(poslano_at) FROM email_log WHERE dokument_id = d.id AND status = 'success') as zadnje_poslano,
+        (SELECT MAX(poslano_at) FROM email_log WHERE dokument_id = d.id AND tip_dokumenta != 'opomin' AND status = 'success') as zadnje_poslano,
+        (SELECT MAX(poslano_at) FROM email_log WHERE dokument_id = d.id AND tip_dokumenta = 'opomin' AND status = 'success') as zadnji_opomin,
         IFNULL((SELECT SUM(znesek) FROM placila_povezave WHERE dokument_id = d.id), 0) as placano_znesek
         FROM dokumenti d
         LEFT JOIN partnerji p ON d.partner_id = p.id
@@ -6370,9 +6409,9 @@ def osm_geocode(q: str):
     import time
     # Prevent exceeding 1 req/sec limit on backend
     time.sleep(1.1)
-    headers = {"User-Agent": "Invoice83-App/1.0 (info@invoice83.com)"}
+    headers = {"User-Agent": "EnterPlan-App/1.0 (sim@83.si)"}
     try:
-        url = f"https://nominatim.openstreetmap.org/search?format=json&q={q}&limit=1&email=info@invoice83.com"
+        url = f"https://nominatim.openstreetmap.org/search?format=json&q={q}&limit=1&email=sim@83.si"
         r = requests.get(url, headers=headers, timeout=10)
         if r.status_code == 200:
             return r.json()

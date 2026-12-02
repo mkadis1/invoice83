@@ -16,7 +16,7 @@ def main():
     data = demo_analytics.get_analytics_summary(analytics_db)
     
     print("\n========================================================")
-    print("           📊 INVOICE83 DEMO STATISTIKA OBISKA")
+    print("           📊 ENTERPLAN DEMO STATISTIKA OBISKA")
     print("========================================================")
     print(f"  Vsi zabelezeni obiski (seje):   {data['total_sessions']}")
     print(f"  Danes novih obiskovalcev:       {data['sessions_today']}")

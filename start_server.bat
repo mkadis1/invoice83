@@ -8,6 +8,6 @@ if %errorlevel% equ 0 (
     exit /b
 )
 
-echo Starting Invoice83 server... > server_log.txt
+echo Starting EnterPlan server... > server_log.txt
 start "" /b "D:\Antigravity\Racunovodstvo\venv\Scripts\pythonw.exe" "D:\Antigravity\Racunovodstvo\main.py" >> server_log.txt 2>&1
 

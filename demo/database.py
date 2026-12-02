@@ -605,7 +605,20 @@ def init_db():
         pass
 
     conn.commit()
+
+    # Mešana likvidacija: ročni del preostanka poleg vezave na dokumente
+    try:
+        cursor.execute("ALTER TABLE izpiski_postavke ADD COLUMN rocni_znesek REAL DEFAULT 0")
+    except:
+        pass
+    try:
+        cursor.execute("ALTER TABLE izpiski_postavke ADD COLUMN rocni_opis TEXT")
+    except:
+        pass
+
+    conn.commit()
     conn.close()
+
 
 if __name__ == "__main__":
     init_db()

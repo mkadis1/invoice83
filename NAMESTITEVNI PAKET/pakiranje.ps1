@@ -1,5 +1,5 @@
 $src = Get-Location
-$zipPath = Join-Path $src 'Invoice83_tester.zip'
+$zipPath = Join-Path $src 'EnterPlan_tester.zip'
 
 # Pobrisemo stari ZIP ce obstaja
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }

@@ -2,7 +2,7 @@
 set -e
 
 echo "========================================================"
-echo "    NAMESTITEV INVOICE83 NA RASPBERRY PI (rustpi)"
+echo "    NAMESTITEV ENTERPLAN NA RASPBERRY PI (rustpi)"
 echo "========================================================"
 
 # 1. Posodobitev paketov in namestitev potrebnih orodij
@@ -34,6 +34,6 @@ sudo systemctl status racunovodstvo --no-pager
 
 echo ""
 echo "========================================================"
-echo "  [USPESNO] Invoice83 streznik tece v ozadju!"
+echo "  [USPESNO] EnterPlan streznik tece v ozadju!"
 echo "  Dostop preko Tailscale: http://100.65.3.105:8000"
 echo "========================================================"

@@ -11,7 +11,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, 'static')
 APP_JS = os.path.join(STATIC_DIR, 'app.js')
 DEMO_DIR = os.path.join(BASE_DIR, 'demo')
-ZIP_OUTPUT_PATH = r'c:\Users\mihak\My Drive\Dokumenti\Antigravity\Invoice83_tester.zip'
+ZIP_OUTPUT_PATH = r'c:\Users\mihak\My Drive\Dokumenti\Antigravity\EnterPlan_tester.zip'
 
 # Raspberry Pi Self-Hosting Nastavitve
 RPI_USER = "admin"

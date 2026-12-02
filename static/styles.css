@@ -246,6 +246,15 @@ tr:hover {
     background-color: #ffe3e3 !important;
 }
 
+.row-warning {
+    background-color: #fff9db !important;
+    color: #e67700;
+}
+
+.row-warning:hover {
+    background-color: #ffec99 !important;
+}
+
 @keyframes rowHighlightPulse {
     0% { background-color: #d0ebff !important; }
     40% { background-color: #e7f5ff !important; }

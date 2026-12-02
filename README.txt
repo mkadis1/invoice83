@@ -1,5 +1,5 @@
 ============================================
-  Invoice83 - Navodila za namestitev
+  EnterPlan - Navodila za namestitev
 ============================================
 
 ZAHTEVE
@@ -18,7 +18,7 @@ ZAHTEVE
 NAMESTITEV (samo prvič)
 -----------------------
 1. Razpakirajte ZIP datoteko v poljubno mapo
-   (npr. C:\Invoice83\)
+   (npr. C:\EnterPlan\)
 
 2. Dvokliknite datoteko: NAMESTITEV.bat
 
@@ -54,5 +54,5 @@ sim@83.si
 
 
 ============================================
-  Hvala za testiranje Invoice83!
+  Hvala za testiranje EnterPlan!
 ============================================
